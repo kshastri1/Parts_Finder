@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parts Finder</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // ============================================
+        // CONFIGURATION: Replace with your Google Sheets URL
+        // ============================================
+        const GOOGLE_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1mkPj7egoM6Sq4VNBJ_8JAxk0DYvRav8BW6EnLCIdPMg/export?format=csv';
+        // Instructions to get this URL are at the bottom of this file
+        // ============================================
+
+        const Search = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        );
+
+        const Database = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+            </svg>
+        );
+
+        const Loader = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+        );
+
+        const AlertCircle = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+        );
+
+        function PartsFinderApp() {
+            const [data, setData] = useState([]);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [searchColumn, setSearchColumn] = useState('B');
+            const [results, setResults] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState('');
+
+            useEffect(() => {
+                loadDataFromGoogleSheets();
+            }, []);
+
+            const loadDataFromGoogleSheets = async () => {
+                try {
+                    const response = await fetch(GOOGLE_SHEET_CSV_URL);
+                    const csvText = await response.text();
+                    
+                    const lines = csvText.split('\n');
+                    const rows = lines.slice(1).map((line, index) => {
+                        const columns = line.split(',').map(col => col.trim().replace(/"/g, ''));
+                        return {
+                            srNo: columns[0] || index + 1,
+                            trim1: String(columns[1] || ''),
+                            check1: String(columns[2] || ''),
+                            materialDesc: String(columns[3] || '')
+                        };
+                    }).filter(row => row.trim1 || row.check1 || row.materialDesc);
+
+                    setData(rows);
+                    setLoading(false);
+                } catch (err) {
+                    console.error('Error loading data:', err);
+                    setError('Could not load database. Please contact administrator.');
+                    setLoading(false);
+                }
+            };
+
+            const handleSearch = () => {
+                if (!searchTerm.trim()) {
+                    setResults([]);
+                    return;
+                }
+
+                const searchLower = searchTerm.toLowerCase().trim();
+                let filtered = [];
+
+                if (searchColumn === 'B') {
+                    filtered = data
+                        .filter(row => row.trim1.toLowerCase().includes(searchLower))
+                        .map(row => ({
+                            srNo: row.srNo,
+                            searchedIn: 'Trim 1',
+                            searchedValue: row.trim1,
+                            result1Label: 'Check 1',
+                            result1: row.check1,
+                            result2Label: 'Material Description',
+                            result2: row.materialDesc
+                        }));
+                } else if (searchColumn === 'C') {
+                    filtered = data
+                        .filter(row => row.check1.toLowerCase().includes(searchLower))
+                        .map(row => ({
+                            srNo: row.srNo,
+                            searchedIn: 'Check 1',
+                            searchedValue: row.check1,
+                            result1Label: 'Trim 1',
+                            result1: row.trim1,
+                            result2Label: 'Material Description',
+                            result2: row.materialDesc
+                        }));
+                } else if (searchColumn === 'D') {
+                    filtered = data
+                        .filter(row => row.materialDesc.toLowerCase().includes(searchLower))
+                        .map(row => ({
+                            srNo: row.srNo,
+                            searchedIn: 'Material Description',
+                            searchedValue: row.materialDesc,
+                            result1Label: 'Trim 1',
+                            result1: row.trim1,
+                            result2Label: 'Check 1',
+                            result2: row.check1
+                        }));
+                }
+
+                setResults(filtered);
+            };
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center">
+                        <div className="bg-white p-8 rounded-2xl shadow-xl">
+                            <Loader className="w-16 h-16 text-indigo-600 animate-spin mx-auto mb-4" />
+                            <p className="text-xl text-gray-700 font-semibold">Loading database...</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (error) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center">
+                            <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+                            <h2 className="text-2xl font-bold text-gray-800 mb-3">Error Loading Database</h2>
+                            <p className="text-gray-600 mb-6">{error}</p>
+                            <button
+                                onClick={loadDataFromGoogleSheets}
+                                className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700"
+                            >
+                                Retry
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 p-4 md:p-8">
+                    <div className="max-w-6xl mx-auto">
+                        <div className="bg-white rounded-2xl shadow-2xl p-6 md:p-8 mb-6">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-indigo-600 p-3 rounded-xl">
+                                    <Database className="w-8 h-8 text-white" />
+                                </div>
+                                <div>
+                                    <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Parts Finder</h1>
+                                    <p className="text-sm text-gray-600">{data.length.toLocaleString()} parts in database</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-white rounded-2xl shadow-2xl p-6 md:p-8 mb-6">
+                            <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center gap-2">
+                                <Search className="w-5 h-5 text-indigo-600" />
+                                Search Parts Database
+                            </h2>
+                            
+                            <div className="space-y-4">
+                                <select
+                                    value={searchColumn}
+                                    onChange={(e) => setSearchColumn(e.target.value)}
+                                    className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500"
+                                >
+                                    <option value="B">Column B - Trim 1</option>
+                                    <option value="C">Column C - Check 1</option>
+                                    <option value="D">Column D - Material Description</option>
+                                </select>
+
+                                <div className="flex gap-3">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter search term..."
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+                                        className="flex-1 px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-lg"
+                                    />
+                                    <button
+                                        onClick={handleSearch}
+                                        className="px-8 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 flex items-center gap-2 shadow-lg"
+                                    >
+                                        <Search className="w-5 h-5" />
+                                        Search
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {results.length > 0 && (
+                            <div className="bg-white rounded-2xl shadow-2xl p-6 md:p-8">
+                                <h2 className="text-xl font-semibold text-gray-800 mb-6">
+                                    Results <span className="text-indigo-600">({results.length})</span>
+                                </h2>
+                                <div className="space-y-4">
+                                    {results.map((result, index) => (
+                                        <div key={index} className="bg-gradient-to-br from-indigo-50 to-blue-50 rounded-xl p-6 border-2 border-indigo-200">
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="bg-white rounded-lg p-4">
+                                                    <p className="text-xs text-gray-500 uppercase font-bold mb-1">Sr No</p>
+                                                    <p className="text-xl font-bold text-gray-800">{result.srNo}</p>
+                                                </div>
+                                                <div className="bg-indigo-100 rounded-lg p-4">
+                                                    <p className="text-xs text-indigo-700 uppercase font-bold mb-1">Searched: {result.searchedIn}</p>
+                                                    <p className="text-xl font-bold text-indigo-800">{result.searchedValue}</p>
+                                                </div>
+                                                <div className="bg-white rounded-lg p-4">
+                                                    <p className="text-xs text-gray-500 uppercase font-bold mb-1">{result.result1Label}</p>
+                                                    <p className="text-lg font-semibold text-gray-800">{result.result1}</p>
+                                                </div>
+                                                <div className="bg-white rounded-lg p-4">
+                                                    <p className="text-xs text-gray-500 uppercase font-bold mb-1">{result.result2Label}</p>
+                                                    <p className="text-lg font-semibold text-gray-800">{result.result2}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {searchTerm && results.length === 0 && (
+                            <div className="bg-white rounded-2xl shadow-2xl p-8 text-center">
+                                <div className="text-6xl mb-4">🔍</div>
+                                <p className="text-xl text-gray-600 font-semibold">No results found</p>
+                            </div>
+                        )}
+
+                        {!searchTerm && (
+                            <div className="bg-white rounded-2xl shadow-2xl p-8 text-center">
+                                <div className="text-6xl mb-4">🔧</div>
+                                <p className="text-xl text-gray-600 font-semibold">Ready to Search</p>
+                                <p className="text-gray-500 mt-2">Enter a part number to search</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<PartsFinderApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
+
